@@ -143,7 +143,10 @@ fn replace_csp_nonce(
   });
 
   let nonce = nonce.into_inner().map(|n| format!("'nonce-{n}'"));
-  if nonce.is_some() || !hashes.is_empty() {
+  // External script assets are allowed through `script-src 'self'`, so make sure it is
+  // present even when the page has no inline script hashes or nonces. Keeping only inline
+  // hashes prevents the CSP header from growing past WebKit's 16 KiB limit.
+  if nonce.is_some() || !hashes.is_empty() || directive == "script-src" {
     let sources = csp.entry(directive.into()).or_default();
     let self_source = "'self'".to_string();
     if !sources.contains(&self_source) {

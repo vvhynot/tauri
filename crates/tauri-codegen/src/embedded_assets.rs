@@ -2,10 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
-use base64::Engine;
 use proc_macro2::TokenStream;
 use quote::{ToTokens, TokenStreamExt, quote};
-use sha2::{Digest, Sha256};
 use std::{
   collections::BTreeMap,
   fs::File,
@@ -170,31 +168,13 @@ impl CspHashes {
   /// a JavaScript file unless HTTP headers tell it otherwise.
   pub fn add_if_applicable(
     &mut self,
-    entry: &DirEntry,
-    dangerous_disable_asset_csp_modification: &DisabledCspModificationKind,
+    _entry: &DirEntry,
+    _dangerous_disable_asset_csp_modification: &DisabledCspModificationKind,
   ) -> Result<(), EmbeddedAssetsError> {
-    let path = entry.path();
-
-    // we only hash JavaScript files for now, may expand to other CSP hashable types in the future
-    if let Some("js") | Some("mjs") = path.extension().and_then(|os| os.to_str()) {
-      if dangerous_disable_asset_csp_modification.can_modify("script-src") {
-        let mut hasher = Sha256::new();
-        hasher.update(
-          &std::fs::read(path)
-            .map(|b| tauri_utils::html2::normalize_script_for_csp(&b))
-            .map_err(|error| EmbeddedAssetsError::AssetRead {
-              path: path.to_path_buf(),
-              error,
-            })?,
-        );
-        let hash = hasher.finalize();
-        self.scripts.push(format!(
-          "'sha256-{}'",
-          base64::engine::general_purpose::STANDARD.encode(hash)
-        ));
-      }
-    }
-
+    // External script files are served from the app's own origin, which `script-src 'self'`
+    // already permits. Hashing every bundled JS/MJS chunk produced a CSP header that could
+    // exceed WebKit's 16 KiB limit and truncate inline script hashes, so external script
+    // hashes are no longer collected here. Inline scripts are still hashed per HTML asset.
     Ok(())
   }
 }
