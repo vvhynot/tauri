@@ -109,6 +109,11 @@ pub struct Options {
   /// bundle types per platform).
   #[clap(long)]
   pub no_binary_patching: bool,
+  /// Load environment variables from a dotenv file before running the command.
+  ///
+  /// Variables already set in the environment take precedence over the file.
+  #[clap(long)]
+  pub env_file: Option<PathBuf>,
 }
 
 impl From<crate::build::Options> for Options {
@@ -123,11 +128,15 @@ impl From<crate::build::Options> for Options {
       skip_stapling: value.skip_stapling,
       no_sign: value.no_sign,
       no_binary_patching: value.no_binary_patching,
+      env_file: value.env_file,
     }
   }
 }
 
 pub fn command(options: Options, verbosity: u8) -> crate::Result<()> {
+  if let Some(env_file) = &options.env_file {
+    crate::helpers::load_env_file(env_file)?;
+  }
   let dirs = crate::helpers::app_paths::resolve_dirs();
 
   let ci = options.ci;

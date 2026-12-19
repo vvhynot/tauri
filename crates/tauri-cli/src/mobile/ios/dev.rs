@@ -115,6 +115,9 @@ pub struct Options {
   /// Path to the certificate file used by your dev server. Required for mobile dev when using HTTPS.
   #[clap(long, env = "TAURI_DEV_ROOT_CERTIFICATE_PATH")]
   pub root_certificate_path: Option<PathBuf>,
+  /// Load environment variables from a dotenv file before running the command.
+  #[clap(long)]
+  pub env_file: Option<PathBuf>,
 }
 
 impl From<Options> for DevOptions {
@@ -133,11 +136,15 @@ impl From<Options> for DevOptions {
       no_dev_server_wait: options.no_dev_server_wait,
       port: options.port,
       host: options.host.0.unwrap_or_default(),
+      env_file: options.env_file,
     }
   }
 }
 
 pub fn command(options: Options, noise_level: NoiseLevel) -> Result<()> {
+  if let Some(env_file) = &options.env_file {
+    crate::helpers::load_env_file(env_file)?;
+  }
   let dirs = crate::helpers::app_paths::resolve_dirs();
 
   let result = run_command(options, noise_level, dirs);

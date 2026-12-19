@@ -75,6 +75,7 @@ dirs = "7"
 # See https://github.com/tauri-apps/tauri/pull/15022 for example.
 minisign = "0.10"
 base64 = "0.23"
+dotenvy = "0.15"
 ureq = { version = "3", default-features = false, features = ["gzip"] }
 os_info = "3"
 semver = "1"

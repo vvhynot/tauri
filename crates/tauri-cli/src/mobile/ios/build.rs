@@ -104,6 +104,9 @@ pub struct Options {
   /// Target device of this build
   #[clap(skip)]
   pub target_device: Option<TargetDevice>,
+  /// Load environment variables from a dotenv file before running the command.
+  #[clap(long)]
+  pub env_file: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -163,6 +166,7 @@ impl From<Options> for BuildOptions {
       ignore_version_mismatches: options.ignore_version_mismatches,
       no_sign: options.no_sign,
       no_binary_patching: false,
+      env_file: options.env_file,
     }
   }
 }
@@ -178,6 +182,9 @@ pub struct BuiltApplication {
 }
 
 pub fn command(options: Options, noise_level: NoiseLevel) -> Result<BuiltApplication> {
+  if let Some(env_file) = &options.env_file {
+    crate::helpers::load_env_file(env_file)?;
+  }
   let dirs = crate::helpers::app_paths::resolve_dirs();
   run(options, noise_level, &dirs)
 }

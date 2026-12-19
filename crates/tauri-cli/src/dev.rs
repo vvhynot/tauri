@@ -91,12 +91,20 @@ pub struct Options {
   /// Specify port for the built-in dev server for static files. Defaults to 1430.
   #[clap(long, env = "TAURI_CLI_PORT")]
   pub port: Option<u16>,
+  /// Load environment variables from a dotenv file before running the command.
+  ///
+  /// Variables already set in the environment take precedence over the file.
+  #[clap(long)]
+  pub env_file: Option<PathBuf>,
 
   #[clap(skip)]
   pub host: Option<IpAddr>,
 }
 
 pub fn command(options: Options) -> Result<()> {
+  if let Some(env_file) = &options.env_file {
+    crate::helpers::load_env_file(env_file)?;
+  }
   let dirs = crate::helpers::app_paths::resolve_dirs();
 
   let r = command_internal(options, dirs);

@@ -110,6 +110,7 @@ pub fn command(options: Options, noise_level: NoiseLevel) -> Result<()> {
       ci: false,
       args: options.args,
       ignore_version_mismatches: options.ignore_version_mismatches,
+      env_file: None,
       target_device: device.as_ref().map(|d| TargetDevice {
         id: d.serial_no().to_string(),
         name: d.name().to_string(),

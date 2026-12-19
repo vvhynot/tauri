@@ -32,6 +32,14 @@ use tauri_utils::config::HookCommand;
 use crate::Error;
 use crate::{CommandExt, interface::AppInterface};
 
+/// Load environment variables from a dotenv file without overriding variables
+/// that are already set in the environment.
+pub fn load_env_file(path: &Path) -> crate::Result<()> {
+  dotenvy::from_path(path)
+    .map(|_| ())
+    .map_err(|error| crate::Error::GenericError(format!("failed to load env file {}: {error}", path.display())))
+}
+
 pub fn command_env(debug: bool) -> HashMap<&'static str, String> {
   let mut map = HashMap::new();
 

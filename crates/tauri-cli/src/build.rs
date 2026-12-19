@@ -15,7 +15,7 @@ use crate::{
   interface::{AppInterface, rust::get_cargo_target_dir},
 };
 use clap::{ArgAction, Parser};
-use std::env::set_current_dir;
+use std::{env::set_current_dir, path::PathBuf};
 use tauri_utils::config::RunnerConfig;
 use tauri_utils::platform::Target;
 
@@ -87,9 +87,17 @@ pub struct Options {
   /// bundle types per platform).
   #[clap(long)]
   pub no_binary_patching: bool,
+  /// Load environment variables from a dotenv file before running the command.
+  ///
+  /// Variables already set in the environment take precedence over the file.
+  #[clap(long)]
+  pub env_file: Option<PathBuf>,
 }
 
 pub fn command(mut options: Options, verbosity: u8) -> Result<()> {
+  if let Some(env_file) = &options.env_file {
+    helpers::load_env_file(env_file)?;
+  }
   let dirs = crate::helpers::app_paths::resolve_dirs();
 
   if options.no_sign {

@@ -27,7 +27,7 @@ use cargo_mobile2::{
 };
 
 use std::env::set_current_dir;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Parser)]
 #[clap(
@@ -89,6 +89,9 @@ pub struct Options {
   /// Target device of this build
   #[clap(skip)]
   pub target_device: Option<TargetDevice>,
+  /// Load environment variables from a dotenv file before running the command.
+  #[clap(long)]
+  pub env_file: Option<PathBuf>,
 }
 
 impl From<Options> for BuildOptions {
@@ -107,6 +110,7 @@ impl From<Options> for BuildOptions {
       ignore_version_mismatches: options.ignore_version_mismatches,
       no_sign: false,
       no_binary_patching: false,
+      env_file: options.env_file,
     }
   }
 }
@@ -120,6 +124,9 @@ pub struct BuiltApplication {
 }
 
 pub fn command(options: Options, noise_level: NoiseLevel) -> Result<BuiltApplication> {
+  if let Some(env_file) = &options.env_file {
+    crate::helpers::load_env_file(env_file)?;
+  }
   let dirs = crate::helpers::app_paths::resolve_dirs();
   let tauri_config = get_tauri_config(
     tauri_utils::platform::Target::Android,
