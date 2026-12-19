@@ -33,6 +33,8 @@ mod builtin_dev_server;
 
 static BEFORE_DEV: OnceLock<SharedChild> = OnceLock::new();
 static KILL_BEFORE_DEV_FLAG: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
+static BEFORE_DEV_STARTED_AT: OnceLock<u64> = OnceLock::new();
 
 #[cfg(unix)]
 const KILL_CHILDREN_SCRIPT: &[u8] = include_bytes!("../scripts/kill-children.sh");
@@ -203,6 +205,14 @@ pub fn setup(
         command.stdout(os_pipe::dup_stdout().unwrap());
         command.stderr(os_pipe::dup_stderr().unwrap());
 
+        #[cfg(windows)]
+        let _ = BEFORE_DEV_STARTED_AT.set(
+          std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs(),
+        );
+
         let child = SharedChild::spawn(&mut command).map_err(|error| Error::CommandFailed {
           command: format!(
             "`{before_dev}` with `{}`",
@@ -350,11 +360,30 @@ pub fn kill_before_dev_process() {
         |_| "powershell.exe".to_string(),
         |p| format!("{p}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
       );
+      let started_at = BEFORE_DEV_STARTED_AT.get().copied().unwrap_or(0);
+      let script = format!(
+        "$started = [DateTimeOffset]::FromUnixTimeSeconds({started_at}).UtcDateTime; \
+         $root = Get-CimInstance Win32_Process -Filter \"ProcessId = {pid}\"; \
+         if ($null -ne $root) {{ \
+           $rootCreated = $root.CreationDate.ToUniversalTime(); \
+           if ($rootCreated -ge $started.AddSeconds(-2) -and $rootCreated -le $started.AddSeconds(10)) {{ \
+             function Kill-Tree {{ Param([int]$procId, [datetime]$minCreated); \
+               Get-CimInstance Win32_Process -Filter \"ParentProcessId = $procId\" | ForEach-Object {{ \
+                 $childCreated = $_.CreationDate.ToUniversalTime(); \
+                 if ($childCreated -ge $minCreated) {{ Kill-Tree -procId $_.ProcessId -minCreated $childCreated }} \
+               }}; \
+               Stop-Process -Id $procId -ErrorAction SilentlyContinue \
+             }}; \
+             Kill-Tree -procId {pid} -minCreated $rootCreated \
+           }} \
+         }}",
+        pid = child.id()
+      );
       let _ = Command::new(powershell_path)
-      .arg("-NoProfile")
-      .arg("-Command")
-      .arg(format!("function Kill-Tree {{ Param([int]$ppid); Get-CimInstance Win32_Process | Where-Object {{ $_.ParentProcessId -eq $ppid }} | ForEach-Object {{ Kill-Tree $_.ProcessId }}; Stop-Process -Id $ppid -ErrorAction SilentlyContinue }}; Kill-Tree {}", child.id()))
-      .status();
+        .arg("-NoProfile")
+        .arg("-Command")
+        .arg(script)
+        .status();
     }
     #[cfg(unix)]
     {
