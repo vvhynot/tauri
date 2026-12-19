@@ -13,6 +13,22 @@ class StdoutRedirector {
   private var stderrPipe: [Int32] = [-1, -1]
   private var stdoutReadSource: DispatchSourceRead?
   private var stderrReadSource: DispatchSourceRead?
+
+  /// Whether os_log output is mirrored back to stderr by the environment
+  /// (Xcode console redirection or `OS_ACTIVITY_DT_MODE`). In that case logging
+  /// through os_log from the reader feeds our own pipe, which can block the
+  /// reader thread and deadlock the process. When mirroring is active we forward
+  /// the captured output to the original descriptor instead.
+  private static let osLogMirrorsToStderr: Bool = {
+    let env = ProcessInfo.processInfo.environment
+    if env["OS_ACTIVITY_DT_MODE"] != nil {
+      return true
+    }
+    if let injected = env["DYLD_INSERT_LIBRARIES"], injected.contains("LogRedirect") {
+      return true
+    }
+    return false
+  }()
     
   func start() {
     originalStdout = dup(STDOUT_FILENO)
@@ -65,8 +81,10 @@ class StdoutRedirector {
                 
         let trimmed = output.trimmingCharacters(in: .newlines)
         if !trimmed.isEmpty {
-          // we're sending stderr to oslog, so we need to avoid recursive calls
-          if trimmed.hasPrefix("OSLOG-") {
+          // We're sending stderr to oslog, so we need to avoid recursive calls.
+          // When os_log is mirrored back to stderr, re-logging would loop back
+          // into this pipe, so write straight to the original descriptor.
+          if StdoutRedirector.osLogMirrorsToStderr || trimmed.hasPrefix("OSLOG-") {
             // make sure the system can parse the oslogs
             write(writeToOriginal, &buffer, bytesRead)
           } else {
