@@ -181,6 +181,35 @@ where
   ))
 }
 
+/// Verify a file against a signature using a public key.
+///
+/// Both `public_key` and `signature` accept Tauri's base64 format as well as the raw
+/// minisign text format, so values copied from `tauri.conf.json` and the update
+/// manifest work as-is.
+pub fn verify_file<P>(public_key: &str, signature: &str, file_path: P) -> crate::Result<()>
+where
+  P: AsRef<Path>,
+{
+  let public_key = pub_key(public_key).context("failed to load updater public key")?;
+  let signature_box = parse_signature_box(signature)?;
+  let data_reader = open_data_file(file_path)?;
+  minisign::verify(&public_key, &signature_box, data_reader, true, false, true)
+    .context("failed to verify signature")?;
+  Ok(())
+}
+
+fn parse_signature_box(signature: &str) -> crate::Result<SignatureBox> {
+  let trimmed = signature.trim();
+  if let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(trimmed) {
+    if let Ok(decoded) = String::from_utf8(decoded) {
+      if let Ok(signature_box) = SignatureBox::from_string(&decoded) {
+        return Ok(signature_box);
+      }
+    }
+  }
+  SignatureBox::from_string(trimmed).context("failed to load signature")
+}
+
 /// Gets the updater secret key from the given private key and password.
 ///
 /// If `password` is `None`, a password is going to be prompted interactively,
@@ -337,6 +366,30 @@ mod tests {
       assert_eq!(mode(&sk_path), 0o600);
       assert_eq!(mode(&pk_path), 0o644);
     }
+  }
+
+  #[test]
+  fn verify_file_accepts_tauri_and_raw_signatures() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("update.bin");
+    std::fs::write(&path, b"TAURI").unwrap();
+
+    let KeyPair { pk, sk } = generate_key(Some("".to_owned())).unwrap();
+    let secret_key = secret_key(&sk, Some("".into())).unwrap();
+    let (_, signature) = sign_file(&secret_key, &path, Some("1.2.3")).unwrap();
+
+    let encoded = base64::engine::general_purpose::STANDARD.encode(signature.to_string());
+    verify_file(&pk, &encoded, &path).unwrap();
+    verify_file(&pk, signature.to_string().as_str(), &path).unwrap();
+
+    // a different file must not verify
+    let other = dir.path().join("other.bin");
+    std::fs::write(&other, b"TAMPERED").unwrap();
+    assert!(verify_file(&pk, &encoded, &other).is_err());
+
+    // a different key must not verify
+    let other_key = generate_key(Some("".to_owned())).unwrap();
+    assert!(verify_file(&other_key.pk, &encoded, &path).is_err());
   }
 
   // This tests the newly generated keys with empty string password works
